@@ -130,10 +130,15 @@
                 logStatus(`⏳ ${item.examType} - ${item.subject} için ${perSub} soru üretiliyor...`);
                 const prompt = `${item.examType} sınavı ${item.subject} dersi müfredatına uygun, ÖSYM tarzında ${perSub} adet özgün çoktan seçmeli soru üret. Matematik formüllerini kesinlikle LaTeX ($ veya \\frac gibi kodlar) kullanmadan, düz okunaklı metin ve Unicode sembollerle (π, √, x²) yaz. Sadece geçerli bir JSON dizisi döndür, başka hiçbir açıklama yazma. Format: [{"topic":"Konu Adı","text":"Soru metni","options":["A) ...","B) ...","C) ...","D) ...","E) ..."],"answer":0,"explanation":"Kısa çözüm"}] (answer 0 ile 4 arası doğru şık indeksidir).`;
                     try {
-                    const res = await fetch(endpoint, {
+                   const res = await fetch(endpoint, {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+                        body: JSON.stringify({
+                            contents: [{ parts: [{ text: prompt }] }],
+                            generationConfig: {
+                                responseMimeType: "application/json"
+                            }
+                        })
                     });
                     const data = await res.json();
                     if (data.error) throw new Error(data.error.message);
