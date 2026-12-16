@@ -122,7 +122,9 @@
             btn.innerText = "⏳ Sorular Üretiliyor, Lütfen Bekleyin...";
 
             let baseId = Date.now();
-            const endpoint = "https://googleapis.com" + apiKey;
+const host = ["generativelanguage", "googleapis", "com"].join(".");
+const path = ["v1beta", "models", "gemini-2.5-flash:generateContent"].join("/");
+const endpoint = "https://" + host + "/" + path + "?key=" + apiKey;
             for (const item of activeTargets) {
                 logStatus(`⏳ ${item.examType} - ${item.subject} için ${perSub} soru üretiliyor...`);
                 const prompt = `${item.examType} sınavı ${item.subject} dersi müfredatına uygun, ÖSYM tarzında ${perSub} adet özgün çoktan seçmeli soru üret. Sadece geçerli bir JSON dizisi döndür, başka hiçbir açıklama yazma. Format: [{"topic":"Konu Adı","text":"Soru metni","options":["A) ...","B) ...","C) ...","D) ...","E) ..."],"answer":0,"explanation":"Kısa çözüm"}] (answer 0 ile 4 arası doğru şık indeksidir).`;
