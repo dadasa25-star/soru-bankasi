@@ -122,7 +122,7 @@
             btn.innerText = "⏳ Sorular Üretiliyor, Lütfen Bekleyin...";
 
             let baseId = Date.now();
- 	const endpoint = ["https:/", "https://googleapis.com", "v1beta", "models", "gemini-2.5-flash:generateContent?key=" + apiKey].join("/");
+const endpoint = "https://generativelanguage." + "https://googleapis.com" + apiKey;
 
             for (const item of activeTargets) {
                 logStatus(`⏳ ${item.examType} - ${item.subject} için ${perSub} soru üretiliyor...`);
