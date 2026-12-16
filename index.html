@@ -125,46 +125,53 @@
             const host = ["generativelanguage", "googleapis", "com"].join(".");
             const path = ["v1beta", "models", "gemini-3.5-flash-lite:generateContent"].join("/");
             const endpoint = "https://" + host + "/" + path + "?key=" + apiKey;
-
-            for (const item of activeTargets) {
+ for (const item of activeTargets) {
                 logStatus(`⏳ ${item.examType} - ${item.subject} için ${perSub} soru üretiliyor...`);
                 const prompt = `${item.examType} sınavı ${item.subject} dersi müfredatına uygun, ÖSYM tarzında ${perSub} adet özgün çoktan seçmeli soru üret. Matematik formüllerini kesinlikle LaTeX ($ veya \\frac gibi kodlar) kullanmadan, düz okunaklı metin ve Unicode sembollerle (π, √, x²) yaz. Sadece geçerli bir JSON dizisi döndür, başka hiçbir açıklama yazma. Format: [{"topic":"Konu Adı","text":"Soru metni","options":["A) ...","B) ...","C) ...","D) ...","E) ..."],"answer":0,"explanation":"Kısa çözüm"}] (answer 0 ile 4 arası doğru şık indeksidir).`;
+
+                let success = false;
+                for (let attempt = 1; attempt <= 3 && !success; attempt++) {
                     try {
-                   const res = await fetch(endpoint, {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({
-                            contents: [{ parts: [{ text: prompt }] }],
-                            generationConfig: {
-                                responseMimeType: "application/json"
-                            }
-                        })
-                    });
-                    const data = await res.json();
-                    if (data.error) throw new Error(data.error.message);
-                    let rawText = data.candidates[0].content.parts[0].text;
-                    rawText = rawText.replace(/```json/gi, '').replace(/```/g, '').trim();
-                    const parsed = JSON.parse(rawText);
-
-                    parsed.forEach(q => {
-                        baseId++;
-                        generatedQuestions.push({
-                            id: baseId,
-                            examType: item.examType,
-                            subject: item.subject,
-                            topic: q.topic || item.subject,
-                            text: q.text,
-                            options: q.options,
-                            answer: Number(q.answer) || 0,
-                            explanation: q.explanation || "Doğru cevap işaretlenmiştir."
+                        if (attempt > 1) {
+                            logStatus(`🔄 ${item.examType} - ${item.subject} yoğunluk nedeniyle tekrar deneniyor (${attempt}/3)...`);
+                            await new Promise(r => setTimeout(r, 4000));
+                        }
+                        const res = await fetch(endpoint, {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({
+                                contents: [{ parts: [{ text: prompt }] }],
+                                generationConfig: { responseMimeType: "application/json" }
+                            })
                         });
-                    });
-                    logStatus(`✅ ${item.examType} - ${item.subject} tamamlandı (+${parsed.length} soru).`);
-                } catch (err) {
-                    logStatus(`⚠️ ${item.examType} - ${item.subject} atlandı: ${err.message}`);
-                }
-            }
+                        const data = await res.json();
+                        if (data.error) throw new Error(data.error.message);
+                        let rawText = data.candidates[0].content.parts[0].text;
+                        rawText = rawText.replace(/```json/gi, '').replace(/```/g, '').trim();
+                        const parsed = JSON.parse(rawText);
 
+                        parsed.forEach(q => {
+                            baseId++;
+                            generatedQuestions.push({
+                                id: baseId,
+                                examType: item.examType,
+                                subject: item.subject,
+                                topic: q.topic || item.subject,
+                                text: q.text,
+                                options: q.options,
+                                answer: Number(q.answer) || 0,
+                                explanation: q.explanation || "Doğru cevap işaretlenmiştir."
+                            });
+                        });
+                        logStatus(`✅ ${item.examType} - ${item.subject} tamamlandı (+${parsed.length} soru).`);
+                        success = true;
+                    } catch (err) {
+                        if (attempt === 3) {
+                            logStatus(`⚠️ ${item.examType} - ${item.subject} 3 denemede de atlandı: ${err.message}`);
+                        }
+                    }
+                }
+            }           
             btn.disabled = false;
             btn.innerText = "🚀 Bugünün Sorularını Otomatik Üret";
 
