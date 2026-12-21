@@ -193,18 +193,36 @@
             `).join('');
         }
 
-        async function publishToFirebase() {
+               async function publishToFirebase() {
             if (!generatedQuestions.length) return;
             try {
                 const snap = await window.db.ref('questionBank').once('value');
-                const existing = snap.val() || [];
-                const merged = [...existing, ...generatedQuestions];
-                const newVer = Date.now();
+                const rawExisting = snap.val();
+                const existingList = Array.isArray(rawExisting)
+                    ? rawExisting
+                    : Object.values(rawExisting || {});
 
-                await window.db.ref('questionBank').set(merged);
+                const rawMerged = [...existingList, ...generatedQuestions];
+                const cleanMerged = rawMerged
+                    .filter(q => q && (q.text || q.question || q.soru))
+                    .map((q, idx) => ({
+                        id: q.id || (idx + 1),
+                        examType: String(q.examType || q.exam || "YKS"),
+                        subject: String(q.subject || "Genel"),
+                        topic: String(q.topic || "Karma"),
+                        text: String(q.text || q.question || q.soru || "").trim(),
+                        options: Array.isArray(q.options)
+                            ? q.options.map(o => String(o || ""))
+                            : ["A", "B", "C", "D", "E"],
+                        answer: typeof q.answer === "number" ? q.answer : 0,
+                        explanation: String(q.explanation || "")
+                    }));
+
+                const newVer = Date.now();
+                await window.db.ref('questionBank').set(cleanMerged);
                 await window.db.ref('metadata/version').set(newVer);
 
-                alert(`🔥 Başarılı! ${generatedQuestions.length} yeni soru canlı veritabanına eklendi. Toplam havuz: ${merged.length} soru!`);
+                alert(`🔥 Başarılı! ${generatedQuestions.length} yeni soru canlı veritabanına eklendi. Toplam havuz: ${cleanMerged.length}`);
                 generatedQuestions = [];
                 document.getElementById('preview-box').classList.add('hidden');
             } catch (e) {
