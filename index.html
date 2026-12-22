@@ -9,7 +9,8 @@
             var scripts = [
                 "https://cdn." + "tailwindcss.com",
                 "https://www.gstatic." + "com/firebasejs/9.22.2/firebase-app-compat.js",
-                "https://www.gstatic." + "com/firebasejs/9.22.2/firebase-database-compat.js"
+               "https://www.gstatic." + "com/firebasejs/9.22.2/firebase-database-compat.js",
+        "https://www.gstatic." + "com/firebasejs/9.22.2/firebase-auth-compat.js"
             ];
             scripts.forEach(function(src) {
                 document.write('<scr' + 'ipt src="' + src + '"></scr' + 'ipt>');
@@ -18,7 +19,16 @@
     </script>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen p-5">
-    <div class="max-w-2xl mx-auto space-y-5">
+    <!-- Yönetici Giriş Kilidi -->
+<div id="auth-gate" style="max-width:420px; margin:80px auto; padding:24px; background:#1e293b; border-radius:16px; text-align:center; color:#fff; font-family:sans-serif;">
+  <h2 style="margin-bottom:10px; font-size:18px;">🔐 Sınav Ustası Yönetici Paneli</h2>
+  <p style="margin-bottom:20px; font-size:13px; color:#94a3b8;">Soru üretici aracını kullanmak için yetkili Google hesabınızla giriş yapın.</p>
+  <button onclick="adminGoogleLogin()" style="width:100%; background:#2563eb; color:#fff; border:none; padding:12px; border-radius:10px; font-weight:bold; cursor:pointer;">
+    Google ile Giriş Yap
+  </button>
+  <p id="auth-error" style="margin-top:12px; font-size:12px; color:#f87171;"></p>
+</div>
+<div id="generator-panel" style="display:none;" class="max-w-2xl mx-auto space-y-5">
         <div class="bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-xl">
             <h1 class="text-xl font-extrabold text-amber-400">🤖 Sınav Ustası — Otomatik Soru Üretici</h1>
             <p class="text-xs text-slate-400 mt-1">APK'ya dokunmadan Lise, YKS ve KPSS dersleri için günlük soru üretir ve doğrudan Firebase'e yayınlar.</p>
@@ -84,6 +94,31 @@
             const savedKey = localStorage.getItem('gemini_admin_api_key');
             if (savedKey) document.getElementById('api-key').value = savedKey;
         });
+const ADMIN_UID = "AyW0uKllENNOaidb4GBneqjgIFs1";
+
+function adminGoogleLogin() {
+  const provider = new firebase.auth.GoogleAuthProvider();
+  firebase.auth().signInWithPopup(provider).catch((err) => {
+    document.getElementById('auth-error').innerText = "Giriş hatası: " + err.message;
+  });
+}
+window.addEventListener('load', () => {
+  firebase.auth().onAuthStateChanged((user) => {
+    const gate = document.getElementById('auth-gate');
+    const panel = document.getElementById('generator-panel');
+    if (user && user.uid === ADMIN_UID) {
+      gate.style.display = 'none';
+      panel.style.display = 'block';
+    } else {
+      gate.style.display = 'block';
+      panel.style.display = 'none';
+      if (user) {
+        document.getElementById('auth-error').innerText = "Yetkisiz hesap: Sadece yönetici hesabı girebilir.";
+        firebase.auth().signOut();
+      }
+    }
+  });
+});
 
         const targets = [
             { examType: "LISE", subject: "Matematik" },
