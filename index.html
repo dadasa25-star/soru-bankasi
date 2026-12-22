@@ -106,14 +106,14 @@ window.addEventListener('load', () => {
   firebase.auth().onAuthStateChanged((user) => {
     const gate = document.getElementById('auth-gate');
     const panel = document.getElementById('generator-panel');
-    if (user && user.uid === ADMIN_UID) {
+    if (user && (user.uid === ADMIN_UID || user.email === "dadasa25@gmail.com")) {
       gate.style.display = 'none';
       panel.style.display = 'block';
     } else {
       gate.style.display = 'block';
       panel.style.display = 'none';
       if (user) {
-        document.getElementById('auth-error').innerText = "Yetkisiz hesap: Sadece yönetici hesabı girebilir.";
+        document.getElementById('auth-error').innerText = "Yetkisiz hesap (" + user.email + "): Lütfen dadasa25@gmail.com ile girin.";
         firebase.auth().signOut();
       }
     }
