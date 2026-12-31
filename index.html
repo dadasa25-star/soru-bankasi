@@ -169,25 +169,33 @@ window.addEventListener('load', () => {
             const endpoint = "https://" + host + "/" + path + "?key=" + apiKey;
 			
 			await new Promise(r => setTimeout(r, 4000));
-            for (const item of activeTargets) {
-                logStatus(`⏳ ${item.examType} - ${item.subject} için ${perSub} soru üretiliyor...`);
-                const examLabel = item.examType === "LISE" ? "Lise (9-12. sınıf MEB)" : item.examType;
-                const prompt = `${examLabel} sınavı ${item.subject} dersi müfredatına uygun, ÖSYM tarzında ${perSub} adet özgün çoktan seçmeli soru üret. Matematik ve fen formüllerini kesinlikle LaTeX ($ veya \\frac gibi kodlar) kullanmadan, düz okunaklı metin ve Unicode sembollerle (π, √, x², H₂O) yaz. Sadece geçerli bir JSON dizisi döndür, başka hiçbir açıklama yazma. Format: [{"topic":"Konu Adı","text":"Soru metni","options":["A) ...","B) ...","C) ...","D) ...","E) ..."],"answer":0,"explanation":"Kısa çözüm"}] (answer 0 ile 4 arası doğru şık indeksidir).`;
-                let success = false;
-                for (let attempt = 1; attempt <= 3 && !success; attempt++) {
-                    try {
-                        if (attempt > 1) {
-                            logStatus(`🔄 ${item.examType} - ${item.subject} yoğunluk nedeniyle tekrar deneniyor (${attempt}/3)...`);
-                            await new Promise(r => setTimeout(r, 4000));
-                        }
-                        const res = await fetch(endpoint, {
-                            method: "POST",
-                            headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({
-                                contents: [{ parts: [{ text: prompt }] }],
-                                generationConfig: { responseMimeType: "application/json" }
-                            })
-                        });
+            for (let i = 0; i < activeTargets.length; i++) {
+    const item = activeTargets[i];
+    if (i > 0) await new Promise(r => setTimeout(r, 3000)); // Kota sınırını korur
+
+    logStatus(`⏳ ${item.examType} - ${item.subject} için ${perSub} soru üretiliyor...`);
+    const examLabel = item.examType === "LISE" ? "Lise (9-12. sınıf MEB)" : item.examType;
+    const prompt = `${examLabel} sınavı ${item.subject} dersi müfredatına uygun, ÖSYM tarzında ${perSub} adet özgün çoktan seçmeli soru üret. Matematik ve fen formüllerini kesinlikle LaTeX ($ veya \\frac gibi kodlar) kullanmadan, düz okunaklı metin ve Unicode sembollerle (π, √, x², H₂O) yaz. Sadece geçerli bir JSON dizisi döndür, başka hiçbir açıklama yazma. Format: [{"topic":"Konu Adı","text":"Soru metni","options":["A) ...","B) ...","C) ...","D) ...","E) ..."],"answer":0,"explanation":"Kısa çözüm"}] (answer 0 ile 4 arası doğru şık indeksidir).`;
+
+    let success = false;
+    for (let attempt = 1; attempt <= 3 && !success; attempt++) {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 20000); // 20 sn zaman aşımı
+        try {
+            if (attempt > 1) {
+                logStatus(`🔄 ${item.examType} - ${item.subject} tekrar deneniyor (${attempt}/3)...`);
+                await new Promise(r => setTimeout(r, 5000));
+            }
+            const res = await fetch(endpoint, {
+                method: "POST",
+                signal: controller.signal,
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    contents: [{ parts: [{ text: prompt }] }],
+                    generationConfig: { responseMimeType: "application/json" }
+                })
+            });
+            clearTimeout(timeoutId);
                         const data = await res.json();
                         if (data.error) throw new Error(data.error.message);
                         let rawText = data.candidates[0].content.parts[0].text;
