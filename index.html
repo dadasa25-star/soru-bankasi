@@ -155,6 +155,15 @@
             const gHost = ["api", "groq", "com"].join(".");
             const gPath = ["openai", "v1", "chat", "completions"].join("/");
             const endpoint = "https://" + gHost + "/" + gPath;
+                        const mRes = await fetch("https://" + gHost + "/openai/v1/models", {
+                headers: { "Authorization": "Bearer " + apiKey }
+            });
+            const mData = await mRes.json();
+            const validModels = (mData.data || []).map(m => m.id).filter(id => !id.includes("whisper") && !id.includes("guard") && !id.includes("tts"));
+            const activeModel = validModels.find(id => id.includes("llama-3.1-8b")) || validModels.find(id => id.includes("llama")) || validModels[0];
+            if (!activeModel) throw new Error("Groq hesabında aktif metin modeli bulunamadı.");
+            logStatus(`🤖 Aktif Groq modeli seçildi: ${activeModel}`);
+
             for (const item of activeTargets) {
                 logStatus(`⏳ ${item.examType} - ${item.subject} için ${perSub} soru üretiliyor...`);
                 const examLabel = examPrompts[item.examType] || item.examType;
@@ -173,9 +182,10 @@
                                 "Content-Type": "application/json",
                                 "Authorization": "Bearer " + apiKey
                             },
-                            body: JSON.stringify({
-                                model: "llama-3.3-70b-versatile",
+                               body: JSON.stringify({
+                                model: activeModel,
                                 messages: [
+
                                     { role: "system", content: "Sen Türkiye MEB ve ÖSYM müfredatına hakim uzman bir soru yazarısın. Sadece istenen JSON formatında yanıt verirsin." },
                                     { role: "user", content: prompt }
                                 ],
