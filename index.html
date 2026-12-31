@@ -70,7 +70,7 @@
         </div>
     </div>
     <script>
-        window.addEventListener('load', function() {
+     window.addEventListener('load', function() {
     const firebaseConfig = {
         apiKey: "AIzaSyAy15fqSjzXlJ77ZM_YzKLvfZH9yk4E7kQ",
         authDomain: "yks-soru-bankasi-8dd38" + ".firebaseapp.com",
@@ -84,12 +84,11 @@
         firebase.initializeApp(firebaseConfig);
     }
     window.db = firebase.database();
+
+    const savedKey = localStorage.getItem('gemini_admin_api_key');
+    if (savedKey) document.getElementById('api-key').value = savedKey;
 });
 
-
-            // Eski Gemini anahtarını otomatik yükleme; anahtar sadece bu oturumda girilir.
-            try { localStorage.removeItem('gemini_admin_api_key'); } catch (_) {}
-        });
 
         const targets = [
             { examType: "ILKOGRETIM", subject: "Türkçe" },
