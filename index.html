@@ -21,12 +21,12 @@
     <div class="max-w-2xl mx-auto space-y-5">
         <div class="bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-xl">
             <h1 class="text-xl font-extrabold text-amber-400">🤖 Sınav Ustası — Otomatik Soru Üretici</h1>
-            <p class="text-xs text-slate-400 mt-1">İlköğretim, Ortaokul, Lise, YKS ve KPSS dersleri için günlük soru üretir ve yayınlarken uygulamayı otomatik kilitleyip açar.</p>
+            <p class="text-xs text-slate-400 mt-1">İlköğretim, Ortaokul, Lise, YKS ve KPSS dersleri için günlük soru üretir ve doğrudan Firebase'e yayınlar.</p>
 
             <div class="mt-4 space-y-3">
                 <div>
-                    <label class="text-xs font-bold text-slate-300 block mb-1">1. Mevcut Gemini API Anahtarınız</label>
-                    <input id="api-key" type="password" placeholder="AIzaSy..." class="w-full p-3 rounded-xl bg-slate-950 border border-slate-700 text-xs text-emerald-400">
+                    <label class="text-xs font-bold text-slate-300 block mb-1">1. Groq API Anahtarınız (gsk_...)</label>
+                    <input id="api-key" type="password" placeholder="gsk_..." class="w-full p-3 rounded-xl bg-slate-950 border border-slate-700 text-xs text-emerald-400">
                 </div>
 
                 <div class="grid grid-cols-2 gap-3">
@@ -83,7 +83,7 @@
             firebase.initializeApp(firebaseConfig);
             window.db = firebase.database();
 
-            const savedKey = localStorage.getItem('gemini_admin_api_key');
+            const savedKey = localStorage.getItem('groq_admin_api_key');
             if (savedKey) document.getElementById('api-key').value = savedKey;
         });
 
@@ -137,8 +137,8 @@
 
         async function startDailyGeneration() {
             const apiKey = document.getElementById('api-key').value.trim();
-            if (!apiKey) { alert("Lütfen Gemini API anahtarınızı girin!"); return; }
-            localStorage.setItem('gemini_admin_api_key', apiKey);
+            if (!apiKey) { alert("Lütfen Groq API anahtarınızı girin!"); return; }
+            localStorage.setItem('groq_admin_api_key', apiKey);
 
             const perSub = parseInt(document.getElementById('q-count').value, 10);
             const scope = document.getElementById('exam-scope').value;
@@ -151,11 +151,10 @@
             btn.disabled = true;
             btn.innerText = "⏳ Sorular Üretiliyor, Lütfen Bekleyin...";
 
-                       let baseId = Date.now();
+            let baseId = Date.now();
             const gHost = ["api", "groq", "com"].join(".");
             const gPath = ["openai", "v1", "chat", "completions"].join("/");
             const endpoint = "https://" + gHost + "/" + gPath;
-
             for (const item of activeTargets) {
                 logStatus(`⏳ ${item.examType} - ${item.subject} için ${perSub} soru üretiliyor...`);
                 const examLabel = examPrompts[item.examType] || item.examType;
