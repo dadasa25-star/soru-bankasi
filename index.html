@@ -83,8 +83,8 @@
             firebase.initializeApp(firebaseConfig);
             window.db = firebase.database();
 
-            const savedKey = localStorage.getItem('gemini_admin_api_key');
-            if (savedKey) document.getElementById('api-key').value = savedKey;
+            // Eski Gemini anahtarını otomatik yükleme; anahtar sadece bu oturumda girilir.
+            try { localStorage.removeItem('gemini_admin_api_key'); } catch (_) {}
         });
 
         const targets = [
@@ -132,80 +132,181 @@
         function logStatus(msg) {
             const box = document.getElementById('status-box');
             box.classList.remove('hidden');
-            box.innerHTML += `<div>${msg}</div>`;
+            const line = document.createElement("div");
+            line.textContent = msg;
+            box.appendChild(line);
         }
 
+        // Only the API layer is changed. Firebase connection and publishing remain original.
+        let apiDraft = null;
+        let apiLastRequest = 0;
+        let apiCooldownUntil = 0;
+        const apiWait = ms => new Promise(resolve => setTimeout(resolve,ms));
+        function apiError(message,status=0,retryMs=0){
+            const err=new Error(message);err.status=status;err.retryMs=retryMs;return err;
+        }
+        function apiSafeError(message,key){
+            return String(message||"Bilinmeyen hata").split(key).join("[API anahtarı gizlendi]").replace(/AIza[\w-]{15,}|xai-[\w-]{15,}/gi,"[API anahtarı gizlendi]").slice(0,700);
+        }
+        async function apiFetch(config,path,body=null){
+            const headers=config.name==="Grok"?{"Authorization":"Bearer "+config.key}:{"x-goog-api-key":config.key};
+            if(body)headers["Content-Type"]="application/json";
+            const controller=new AbortController();
+            const timeout=setTimeout(()=>controller.abort(),90000);
+            try{
+                if(body){
+                    const wait=Math.max(0,apiLastRequest+20000-Date.now());
+                    if(wait){logStatus("⏳ API istek aralığı: "+Math.ceil(wait/1000)+" saniye.");await apiWait(wait);}
+                    apiLastRequest=Date.now();
+                }
+                const response=await fetch(config.host+path,{method:body?"POST":"GET",headers,body:body?JSON.stringify(body):undefined,signal:controller.signal,credentials:"omit",cache:"no-store",redirect:"error"});
+                const raw=await response.text();
+                let data;
+                try{data=JSON.parse(raw);}catch(_){throw apiError("API geçerli JSON yanıtı döndürmedi.",response.status);}
+                if(!response.ok||data.error){
+                    let retryMs=0;
+                    const retry=response.headers.get("Retry-After");
+                    if(retry){const n=Number(retry);retryMs=Number.isFinite(n)?n*1000:Math.max(0,Date.parse(retry)-Date.now());}
+                    for(const item of Array.isArray(data.error?.details)?data.error.details:[]){
+                        if(typeof item.retryDelay==="string"&&/^\d+(\.\d+)?s$/.test(item.retryDelay))retryMs=Math.max(retryMs,parseFloat(item.retryDelay)*1000);
+                    }
+                    throw apiError(apiSafeError(data.error?.message||data.message||"HTTP "+response.status,config.key),response.status,Number.isFinite(retryMs)?retryMs:0);
+                }
+                return data;
+            }catch(e){
+                if(e.status!==undefined)throw e;
+                throw apiError(e.name==="AbortError"?"API zaman aşımı.":"API isteği gönderilemedi. İnternet bağlantısını, tarayıcı konsolunu veya CORS erişimini kontrol et.");
+            }finally{clearTimeout(timeout);}
+        }
+        async function apiCheck(config){
+            if(config.name==="Gemini"){
+                let token="",models=[],pages=0;
+                do{
+                    const data=await apiFetch(config,"/v1beta/models?pageSize=100"+(token?"&pageToken="+encodeURIComponent(token):""));
+                    models.push(...(data.models||[]));
+                    token=data.nextPageToken||"";
+                }while(token&&++pages<10);
+                if(!models.some(m=>m.name==="models/"+config.model&&m.supportedGenerationMethods?.includes("generateContent"))){
+                    throw apiError("Seçili Gemini modeli ("+config.model+") bu anahtarla erişilebilir değil.",404);
+                }
+            }else{
+                const data=await apiFetch(config,"/v1/models");
+                if(!(data.data||[]).some(m=>m.id===config.model))throw apiError("Grok modeli bu anahtarla erişilebilir değil.",404);
+            }
+            logStatus("✅ "+config.name+" anahtarı model listeleme isteğinde kabul edildi. Model: "+config.model);
+        }
+        const apiQuestionSchema={type:"OBJECT",properties:{questions:{type:"ARRAY",items:{type:"OBJECT",properties:{
+            examType:{type:"STRING"},subject:{type:"STRING"},topic:{type:"STRING"},text:{type:"STRING"},options:{type:"ARRAY",items:{type:"STRING"},minItems:5,maxItems:5},answer:{type:"INTEGER",minimum:0,maximum:4},explanation:{type:"STRING"}
+        },required:["examType","subject","topic","text","options","answer","explanation"]}}},required:["questions"]};
+        function apiNormalize(q,targetsForBatch,seen){
+            if(!q||typeof q!=="object")return null;
+            const target=targetsForBatch.find(t=>q.examType===t.examType&&q.subject===t.subject);
+            if(!target||target.remaining<=0)return null;
+            // Original preview uses HTML interpolation; reject HTML markup in AI output.
+            const safeText=v=>typeof v==="string"&&v.trim().length>0&&v.length<=6000&&!/<\s*\/?[a-z!]/i.test(v);
+            if(![q.topic,q.text,q.explanation].every(safeText)||!Array.isArray(q.options)||q.options.length!==5||!q.options.every(safeText))return null;
+            const options=q.options.map((v,i)=>String.fromCharCode(65+i)+") "+v.replace(/^\s*[A-Ea-e][).:\-]\s*/,"").trim());
+            if(new Set(options.map(v=>v.slice(3).trim().toLocaleLowerCase("tr"))).size!==5||options.some(v=>!v.slice(3).trim()))return null;
+            const answer=typeof q.answer==="number"?q.answer:typeof q.answer==="string"&&/^[0-4]$/.test(q.answer)?Number(q.answer):NaN;
+            if(!Number.isInteger(answer)||answer<0||answer>4)return null;
+            const identity=target.examType+"|"+target.subject+"|"+q.text.trim().toLocaleLowerCase("tr").replace(/\s+/g," ");
+            if(seen.has(identity))return null;
+            seen.add(identity);target.remaining--;
+            return {examType:target.examType,subject:target.subject,topic:q.topic.trim(),text:q.text.trim(),options,answer,explanation:q.explanation.trim()};
+        }
+        async function apiGenerate(config,batch,seen){
+            const request=batch.map(t=>({examType:t.examType,subject:t.subject,count:t.remaining,mufredat:examPrompts[t.examType]}));
+            const prompt="Türkiye MEB ve ÖSYM müfredatına uygun özgün, tek doğru cevaplı çoktan seçmeli sorular üret. Her ders için belirtilen count kadar üret. examType ve subject değerlerini birebir koru. LaTeX kullanma; düz metin ve Unicode kullan (π, √, x², H₂O). Beş farklı şık, doğru cevabın 0–4 indeksi ve kısa doğru çözüm yaz. HTML yazma. Sadece geçerli JSON nesnesi döndür: {\"questions\":[{\"examType\":\"YKS\",\"subject\":\"Matematik\",\"topic\":\"Konu\",\"text\":\"Soru\",\"options\":[\"A) ...\",\"B) ...\",\"C) ...\",\"D) ...\",\"E) ...\"],\"answer\":0,\"explanation\":\"Çözüm\"}]}. İstenen dersler: "+JSON.stringify(request);
+            let text;
+            if(config.name==="Gemini"){
+                const data=await apiFetch(config,"/v1beta/models/"+encodeURIComponent(config.model)+":generateContent",{
+                    contents:[{parts:[{text:prompt}]}],
+                    generationConfig:{responseMimeType:"application/json",responseSchema:apiQuestionSchema,maxOutputTokens:8192}
+                });
+                text=(data.candidates?.[0]?.content?.parts||[]).filter(p=>!p.thought&&typeof p.text==="string").map(p=>p.text).join("");
+            }else{
+                const data=await apiFetch(config,"/v1/chat/completions",{
+                    model:config.model,messages:[{role:"user",content:prompt}],response_format:{type:"json_object"},max_tokens:8192,stream:false
+                });
+                text=data.choices?.[0]?.message?.content;
+            }
+            if(typeof text!=="string"||!text.trim())throw apiError("Model boş cevap döndürdü.");
+            let parsed;
+            try{parsed=JSON.parse(text.trim().replace(/^```(?:json)?\s*/i,"").replace(/\s*```$/,""));}catch(_){throw apiError("Model geçerli JSON soru yanıtı döndürmedi.");}
+            const list=Array.isArray(parsed)?parsed:parsed?.questions;
+            if(!Array.isArray(list))throw apiError("Yanıtta soru dizisi bulunamadı.");
+            const normalized=[];
+            for(const q of list){const valid=apiNormalize(q,batch,seen);if(valid)normalized.push(valid);}
+            if(!normalized.length)throw apiError("Model cevabında geçerli yeni soru bulunamadı.");
+            return normalized;
+        }
         async function startDailyGeneration() {
-            const apiKey = document.getElementById('api-key').value.trim();
-            if (!apiKey) { alert("Lütfen Gemini API anahtarınızı girin!"); return; }
-            localStorage.setItem('gemini_admin_api_key', apiKey);
-
-            const perSub = parseInt(document.getElementById('q-count').value, 10);
-            const scope = document.getElementById('exam-scope').value;
-            const activeTargets = targets.filter(t => scope === 'ALL' || t.examType === scope);
-
-            generatedQuestions = [];
-            document.getElementById('status-box').innerHTML = '';
-            document.getElementById('preview-box').classList.add('hidden');
-            const btn = document.getElementById('btn-generate');
-            btn.disabled = true;
-            btn.innerText = "⏳ Sorular Üretiliyor, Lütfen Bekleyin...";
-
-            let baseId = Date.now();
-            const host = ["generativelanguage", "googleapis", "com"].join(".");
-            const path = ["v1beta", "models", "gemini-3.5-flash-lite:generateContent"].join("/");
-            const endpoint = "https://" + host + "/" + path + "?key=" + apiKey;
-
-            for (const item of activeTargets) {
-                logStatus(`⏳ ${item.examType} - ${item.subject} için ${perSub} soru üretiliyor...`);
-                const examLabel = examPrompts[item.examType] || item.examType;
-                const prompt = `${examLabel} müfredatına uygun ${item.subject} dersi için ${perSub} adet özgün çoktan seçmeli soru üret. Matematik ve fen formüllerini kesinlikle LaTeX ($ veya \\frac gibi kodlar) kullanmadan, düz okunaklı metin ve Unicode sembollerle (π, √, x², H₂O) yaz. Sadece geçerli bir JSON dizisi döndür, başka hiçbir açıklama yazma. Format: [{"topic":"Konu Adı","text":"Soru metni","options":["A) ...","B) ...","C) ...","D) ...","E) ..."],"answer":0,"explanation":"Kısa çözüm"}] (answer 0 ile 4 arası doğru şık indeksidir).`;
-                let success = false;
-                for (let attempt = 1; attempt <= 3 && !success; attempt++) {
-                    try {
-                        if (attempt > 1) {
-                            logStatus(`🔄 ${item.examType} - ${item.subject} tekrar deneniyor (${attempt}/3)...`);
-                            await new Promise(r => setTimeout(r, 4000));
-                        }
-                        const res = await fetch(endpoint, {
-                            method: "POST",
-                            headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({
-                                contents: [{ parts: [{ text: prompt }] }],
-                                generationConfig: { responseMimeType: "application/json" }
-                            })
-                        });
-                        const data = await res.json();
-                        if (data.error) throw new Error(data.error.message);
-                        let rawText = data.candidates[0].content.parts[0].text;
-                        rawText = rawText.replace(/```json/gi, '').replace(/```/g, '').trim();
-                        const parsed = JSON.parse(rawText);
-
-                        parsed.forEach(q => {
-                            baseId++;
-                            generatedQuestions.push({
-                                id: baseId,
-                                examType: item.examType,
-                                subject: item.subject,
-                                topic: q.topic || item.subject,
-                                text: q.text,
-                                options: q.options,
-                                answer: Number(q.answer) || 0,
-                                explanation: q.explanation || "Doğru cevap işaretlenmiştir."
-                            });
-                        });
-                        logStatus(`✅ ${item.examType} - ${item.subject} tamamlandı (+${parsed.length} soru).`);
-                        success = true;
-                    } catch (err) {
-                        if (attempt === 3) {
-                            logStatus(`⚠️ ${item.examType} - ${item.subject} atlandı: ${err.message}`);
+            const apiKey=document.getElementById("api-key").value.trim();
+            if(!apiKey){alert("Lütfen API anahtarınızı girin!");return;}
+            const isGrok=/^xai-/i.test(apiKey);
+            if(isGrok&&!confirm("Grok API ücret oluşturabilir. Bu kullanım için onay veriyor musunuz?"))return;
+            const config=isGrok?{name:"Grok",key:apiKey,host:"https://api.grok.com",model:"grok-4.7"}:{name:"Gemini",key:apiKey,host:"https://generativelanguage.googleapis.com",model:"gemini-3.5-flash-lite"};
+            const perSub=parseInt(document.getElementById("q-count").value,10);
+            const scope=document.getElementById("exam-scope").value;
+            const activeTargets=targets.filter(t=>scope==="ALL"||t.examType===scope);
+            const canResume=apiDraft&&apiDraft.scope===scope&&apiDraft.perSub===perSub&&generatedQuestions.length>0&&apiDraft.todo.some(t=>t.remaining>0);
+            const resume=canResume&&confirm("Yarım kalan üretime kaldığı yerden devam edilsin mi?");
+            if(!resume){
+                if(generatedQuestions.length&&!confirm("Yayınlanmamış sorular silinsin ve yeni üretim başlasın mı?"))return;
+                generatedQuestions=[];
+                apiDraft={scope,perSub,todo:activeTargets.map(t=>({...t,remaining:perSub}))};
+            }
+            document.getElementById("preview-box").classList.add("hidden");
+            document.getElementById("status-box").innerHTML="";
+            const btn=document.getElementById("btn-generate");
+            btn.disabled=true;btn.innerText="⏳ Sorular Üretiliyor, Lütfen Bekleyin...";
+            const seen=new Set(generatedQuestions.map(q=>q.examType+"|"+q.subject+"|"+q.text.trim().toLocaleLowerCase("tr").replace(/\s+/g," ")));
+            let baseId=generatedQuestions.reduce((max,q)=>Math.max(max,Number(q.id)||0),Date.now());
+            let attempts=0;
+            try{
+                if(apiCooldownUntil>Date.now()){
+                    const wait=apiCooldownUntil-Date.now();
+                    if(wait>90000)throw apiError("API bekleme süresi henüz dolmadı. "+Math.ceil(wait/1000)+" saniye sonra yeniden dene.",429,wait);
+                    logStatus("⏳ Önceki kota beklemesi: "+Math.ceil(wait/1000)+" saniye.");await apiWait(wait);
+                }
+                await apiCheck(config);
+                while(apiDraft.todo.some(t=>t.remaining>0)){
+                    const next=apiDraft.todo.find(t=>t.remaining>0);
+                    const batch=apiDraft.todo.filter(t=>t.remaining>0&&t.examType===next.examType).slice(0,3);
+                    logStatus("⏳ "+config.name+" — "+batch.map(t=>t.subject+" ("+t.remaining+")").join(", "));
+                    let completed=false;
+                    for(let retry=0;retry<2&&!completed;retry++){
+                        if(attempts>=18)throw apiError("Bu üretim oturumunda 18 istek sınırına ulaşıldı. Hazır sorular korundu; gerçek kotanı kontrol edip devam edebilirsin.");
+                        attempts++;
+                        try{
+                            const questions=await apiGenerate(config,batch,seen);
+                            for(const q of questions)generatedQuestions.push({id:++baseId,...q});
+                            logStatus("✅ "+questions.length+" yeni soru hazır. Toplam: "+generatedQuestions.length);
+                            completed=true;
+                        }catch(e){
+                            if([400,401,402,403,404].includes(e.status))throw e;
+                            if(e.status===429){
+                                const wait=Math.max(e.retryMs||0,30000);
+                                apiCooldownUntil=Date.now()+wait;
+                                if(retry===1||wait>90000||/per.day|daily|requestsperday|billing|credit|balance/i.test(e.message))throw e;
+                                logStatus("⏳ 429: "+Math.ceil(wait/1000)+" saniye bekleniyor.");await apiWait(wait);
+                            }else{
+                                if(retry===1)throw e;
+                                logStatus("⚠️ API yanıtı başarısız, bir kez yeniden denenecek.");await apiWait(5000);
+                            }
                         }
                     }
                 }
+                logStatus("✅ Üretim tamamlandı. Toplam "+generatedQuestions.length+" soru.");
+            }catch(e){
+                const reason=apiSafeError(e.message,apiKey);
+                if(/API key not valid|API_KEY_INVALID|invalid api key/i.test(reason)||e.status===401)logStatus("❌ API anahtarı geçersiz: "+reason+" — Anahtarı Google AI Studio veya ilgili API konsolundan kontrol et. Diğer dersler için gereksiz istek gönderilmedi.");
+                else logStatus("⚠️ Üretim duraklatıldı"+(e.status?" (HTTP "+e.status+")":"")+": "+reason);
+                if(generatedQuestions.length)logStatus("💾 Hazır sorular bu açık sayfada korundu. Aynı ayarlarla üret düğmesine tekrar basarak devam edebilirsin.");
+            }finally{
+                btn.disabled=false;btn.innerText="🚀 Bugünün Sorularını Otomatik Üret";
+                if(generatedQuestions.length)renderPreview();
             }
-            btn.disabled = false;
-            btn.innerText = "🚀 Bugünün Sorularını Otomatik Üret";
-            if (generatedQuestions.length > 0) renderPreview();
         }
 
         function renderPreview() {
