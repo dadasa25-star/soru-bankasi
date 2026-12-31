@@ -165,7 +165,7 @@ window.addEventListener('load', () => {
 
             let baseId = Date.now();
             const host = ["generativelanguage", "googleapis", "com"].join(".");
-			const path = ["v1beta", "models", "gemini-4-hydrogen:generateContent"].join("/");
+			const path = ["v1beta", "models", "gemini-2.5-flash:generateContent"].join("/");
             const endpoint = "https://" + host + "/" + path + "?key=" + apiKey;
 			
 			await new Promise(r => setTimeout(r, 4000));
