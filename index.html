@@ -167,7 +167,8 @@ window.addEventListener('load', () => {
             const host = ["generativelanguage", "googleapis", "com"].join(".");
             const path = ["v1beta", "models", "gemini-3.5-flash-lite:generateContent"].join("/");
             const endpoint = "https://" + host + "/" + path + "?key=" + apiKey;
-
+			
+			await new Promise(r => setTimeout(r, 4000));
             for (const item of activeTargets) {
                 logStatus(`⏳ ${item.examType} - ${item.subject} için ${perSub} soru üretiliyor...`);
                 const examLabel = item.examType === "LISE" ? "Lise (9-12. sınıf MEB)" : item.examType;
