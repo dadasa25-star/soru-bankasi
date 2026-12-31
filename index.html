@@ -172,10 +172,14 @@
                 if (listData.error) throw new Error(listData.error.message);
 
                 const validModel = (listData.models || []).find(m =>
-                    m.supportedGenerationMethods &&
-                    m.supportedGenerationMethods.includes("generateContent") &&
-                    (m.name.includes("flash-lite") || m.name.includes("hydrogen") || m.name.includes("flash"))
-                ) || (listData.models || []).find(m => m.supportedGenerationMethods?.includes("generateContent"));
+    m.supportedGenerationMethods &&
+    m.supportedGenerationMethods.includes("generateContent") &&
+    !m.name.includes("tts") &&
+    !m.name.includes("image") &&
+    !m.name.includes("audio") &&
+    (m.name.includes("flash-lite") || m.name.includes("hydrogen") || m.name.includes("flash"))
+) || (listData.models || []).find(m => m.supportedGenerationMethods?.includes("generateContent") && !m.name.includes("tts"));
+
 
                 if (!validModel) throw new Error("Uygun içerik üretme modeli bulunamadı.");
                 logStatus(`🤖 Aktif model bulundu: ${validModel.name}`);
@@ -211,11 +215,11 @@
                             signal: controller.signal,
                             headers: { "Content-Type": "application/json" },
                             body: JSON.stringify({
-                                contents: [{ parts: [{ text: prompt }] }],
-                                generationConfig: {
-                                    responseMimeType: "application/json",
-                                    thinkingConfig: { thinkingBudget: 0 }
-                                }
+                           contents: [{ parts: [{ text: prompt }] }],
+                           generationConfig: {
+                            responseMimeType: "application/json"
+                            }
+
                             })
                         });
                         clearTimeout(timeoutId);
