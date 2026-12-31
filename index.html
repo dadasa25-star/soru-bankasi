@@ -9,8 +9,8 @@
             var scripts = [
                 "https://cdn." + "tailwindcss.com",
                 "https://www.gstatic." + "com/firebasejs/9.22.2/firebase-app-compat.js",
-               "https://www.gstatic." + "com/firebasejs/9.22.2/firebase-database-compat.js",
-        "https://www.gstatic." + "com/firebasejs/9.22.2/firebase-auth-compat.js"
+                "https://www.gstatic." + "com/firebasejs/9.22.2/firebase-database-compat.js",
+                "https://www.gstatic." + "com/firebasejs/9.22.2/firebase-auth-compat.js"
             ];
             scripts.forEach(function(src) {
                 document.write('<scr' + 'ipt src="' + src + '"></scr' + 'ipt>');
@@ -20,15 +20,16 @@
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen p-5">
     <!-- Yönetici Giriş Kilidi -->
-<div id="auth-gate" style="max-width:420px; margin:80px auto; padding:24px; background:#1e293b; border-radius:16px; text-align:center; color:#fff; font-family:sans-serif;">
-  <h2 style="margin-bottom:10px; font-size:18px;">🔐 Sınav Ustası Yönetici Paneli</h2>
-  <p style="margin-bottom:20px; font-size:13px; color:#94a3b8;">Soru üretici aracını kullanmak için yetkili Google hesabınızla giriş yapın.</p>
-  <button onclick="adminGoogleLogin()" style="width:100%; background:#2563eb; color:#fff; border:none; padding:12px; border-radius:10px; font-weight:bold; cursor:pointer;">
-    Google ile Giriş Yap
-  </button>
-  <p id="auth-error" style="margin-top:12px; font-size:12px; color:#f87171;"></p>
-</div>
-<div id="generator-panel" style="display:none;" class="max-w-2xl mx-auto space-y-5">
+    <div id="auth-gate" style="max-width:420px; margin:80px auto; padding:24px; background:#1e293b; border-radius:16px; text-align:center; color:#fff; font-family:sans-serif;">
+        <h2 style="margin-bottom:10px; font-size:18px; font-weight:bold;">🔐 Sınav Ustası Yönetici Paneli</h2>
+        <p style="margin-bottom:20px; font-size:13px; color:#94a3b8;">Soru üretici aracını kullanmak için yetkili Google hesabınızla giriş yapın.</p>
+        <button onclick="adminGoogleLogin()" style="width:100%; background:#2563eb; color:#fff; border:none; padding:12px; border-radius:10px; font-weight:bold; cursor:pointer;">
+            Google ile Giriş Yap
+        </button>
+        <p id="auth-error" style="margin-top:12px; font-size:12px; color:#f87171;"></p>
+    </div>
+
+    <div id="generator-panel" style="display:none;" class="max-w-2xl mx-auto space-y-5">
         <div class="bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-xl">
             <h1 class="text-xl font-extrabold text-amber-400">🤖 Sınav Ustası — Otomatik Soru Üretici</h1>
             <p class="text-xs text-slate-400 mt-1">APK'ya dokunmadan Lise, YKS ve KPSS dersleri için günlük soru üretir ve doğrudan Firebase'e yayınlar.</p>
@@ -36,7 +37,7 @@
             <div class="mt-4 space-y-3">
                 <div>
                     <label class="text-xs font-bold text-slate-300 block mb-1">1. Mevcut Gemini API Anahtarınız</label>
-                    <input id="api-key" type="password" placeholder="AIzaSy..." class="w-full p-3 rounded-xl bg-slate-950 border border-slate-700 text-xs text-emerald-400">
+                    <input id="api-key" type="password" placeholder="AIzaSy... veya AQ.Ab8..." class="w-full p-3 rounded-xl bg-slate-950 border border-slate-700 text-xs text-emerald-400">
                 </div>
 
                 <div class="grid grid-cols-2 gap-3">
@@ -64,7 +65,6 @@
                 </button>
             </div>
         </div>
-
         <div id="status-box" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-4 text-xs font-mono text-amber-300 space-y-1"></div>
 
         <div id="preview-box" class="hidden bg-slate-900 border border-emerald-500/40 rounded-3xl p-5 space-y-4">
@@ -77,7 +77,10 @@
             <div id="preview-list" class="space-y-2 max-h-96 overflow-y-auto text-xs"></div>
         </div>
     </div>
+
     <script>
+        const ADMIN_UID = "AyW0uKliENNOaidb4GBneqjg1Fs1";
+
         window.addEventListener('load', function() {
             const firebaseConfig = {
                 apiKey: "AIzaSyAy15fqSjzXlJ77ZM_YzKLvfZH9yk4E7kQ",
@@ -93,32 +96,30 @@
 
             const savedKey = localStorage.getItem('gemini_admin_api_key');
             if (savedKey) document.getElementById('api-key').value = savedKey;
-        });
-const ADMIN_UID = "AyW0uKliENNOaidb4GBneqjg1Fs1";
 
-function adminGoogleLogin() {
-  const provider = new firebase.auth.GoogleAuthProvider();
-  firebase.auth().signInWithPopup(provider).catch((err) => {
-    document.getElementById('auth-error').innerText = "Giriş hatası: " + err.message;
-  });
-}
-window.addEventListener('load', () => {
-  firebase.auth().onAuthStateChanged((user) => {
-    const gate = document.getElementById('auth-gate');
-    const panel = document.getElementById('generator-panel');
-    if (user && (user.uid === ADMIN_UID || user.email === "dadasa25@gmail.com")) {
-      gate.style.display = 'none';
-      panel.style.display = 'block';
-    } else {
-      gate.style.display = 'block';
-      panel.style.display = 'none';
-      if (user) {
-        document.getElementById('auth-error').innerText = "Yetkisiz hesap (" + user.email + "): Lütfen dadasa25@gmail.com ile girin.";
-        firebase.auth().signOut();
-      }
-    }
-  });
-});
+            firebase.auth().onAuthStateChanged((user) => {
+                const gate = document.getElementById('auth-gate');
+                const panel = document.getElementById('generator-panel');
+                if (user && (user.uid === ADMIN_UID || user.email === "dadasa25@gmail.com")) {
+                    gate.style.display = 'none';
+                    panel.style.display = 'block';
+                } else {
+                    gate.style.display = 'block';
+                    panel.style.display = 'none';
+                    if (user) {
+                        document.getElementById('auth-error').innerText = "Yetkisiz hesap (" + user.email + "): Lütfen dadasa25@gmail.com ile girin.";
+                        firebase.auth().signOut();
+                    }
+                }
+            });
+        });
+
+        function adminGoogleLogin() {
+            const provider = new firebase.auth.GoogleAuthProvider();
+            firebase.auth().signInWithPopup(provider).catch((err) => {
+                document.getElementById('auth-error').innerText = "Giriş hatası: " + err.message;
+            });
+        }
 
         const targets = [
             { examType: "LISE", subject: "Matematik" },
@@ -146,7 +147,6 @@ window.addEventListener('load', () => {
             box.classList.remove('hidden');
             box.innerHTML += `<div>${msg}</div>`;
         }
-
         async function startDailyGeneration() {
             const apiKey = document.getElementById('api-key').value.trim();
             if (!apiKey) { alert("Lütfen Gemini API anahtarınızı girin!"); return; }
@@ -163,41 +163,65 @@ window.addEventListener('load', () => {
             btn.disabled = true;
             btn.innerText = "⏳ Sorular Üretiliyor, Lütfen Bekleyin...";
 
-            let baseId = Date.now();
             const host = ["generativelanguage", "googleapis", "com"].join(".");
-            const path = ["v1beta", "models", "gemini-3.5-flash-lite:generateContent"].join("/");
-            const endpoint = "https://" + host + "/" + path + "?key=" + apiKey;
-			
-			await new Promise(r => setTimeout(r, 4000));
-            for (let i = 0; i < activeTargets.length; i++) {
-    const item = activeTargets[i];
-    if (i > 0) await new Promise(r => setTimeout(r, 3000)); // Kota sınırını korur
+            let endpoint = "";
 
-    logStatus(`⏳ ${item.examType} - ${item.subject} için ${perSub} soru üretiliyor...`);
-    const examLabel = item.examType === "LISE" ? "Lise (9-12. sınıf MEB)" : item.examType;
-    const prompt = `${examLabel} sınavı ${item.subject} dersi müfredatına uygun, ÖSYM tarzında ${perSub} adet özgün çoktan seçmeli soru üret. Matematik ve fen formüllerini kesinlikle LaTeX ($ veya \\frac gibi kodlar) kullanmadan, düz okunaklı metin ve Unicode sembollerle (π, √, x², H₂O) yaz. Sadece geçerli bir JSON dizisi döndür, başka hiçbir açıklama yazma. Format: [{"topic":"Konu Adı","text":"Soru metni","options":["A) ...","B) ...","C) ...","D) ...","E) ..."],"answer":0,"explanation":"Kısa çözüm"}] (answer 0 ile 4 arası doğru şık indeksidir).`;
+            try {
+                const listRes = await fetch(`https://${host}/v1beta/models?key=${apiKey}`);
+                const listData = await listRes.json();
+                if (listData.error) throw new Error(listData.error.message);
 
-    let success = false;
-    for (let attempt = 1; attempt <= 3 && !success; attempt++) {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 20000); // 20 sn zaman aşımı
-        try {
-            if (attempt > 1) {
-                logStatus(`🔄 ${item.examType} - ${item.subject} tekrar deneniyor (${attempt}/3)...`);
-                await new Promise(r => setTimeout(r, 5000));
+                const validModel = (listData.models || []).find(m =>
+                    m.supportedGenerationMethods &&
+                    m.supportedGenerationMethods.includes("generateContent") &&
+                    (m.name.includes("flash-lite") || m.name.includes("hydrogen") || m.name.includes("flash"))
+                ) || (listData.models || []).find(m => m.supportedGenerationMethods?.includes("generateContent"));
+
+                if (!validModel) throw new Error("Uygun içerik üretme modeli bulunamadı.");
+                logStatus(`🤖 Aktif model bulundu: ${validModel.name}`);
+                endpoint = `https://${host}/v1beta/${validModel.name}:generateContent?key=${apiKey}`;
+            } catch (err) {
+                alert("API Bağlantı Hatası: " + err.message);
+                btn.disabled = false;
+                btn.innerText = "🚀 Bugünün Sorularını Otomatik Üret";
+                return;
             }
-            const res = await fetch(endpoint, {
-                method: "POST",
-                signal: controller.signal,
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    contents: [{ parts: [{ text: prompt }] }],
-                    generationConfig: { responseMimeType: "application/json" }
-                })
-            });
-            clearTimeout(timeoutId);
+
+            let baseId = Date.now();
+
+            for (let i = 0; i < activeTargets.length; i++) {
+                const item = activeTargets[i];
+                if (i > 0) await new Promise(r => setTimeout(r, 3000));
+
+                logStatus(`⏳ ${item.examType} - ${item.subject} için ${perSub} soru üretiliyor...`);
+                const examLabel = item.examType === "LISE" ? "Lise (9-12. sınıf MEB)" : item.examType;
+                const prompt = `${examLabel} sınavı ${item.subject} dersi müfredatına uygun, ÖSYM tarzında ${perSub} adet özgün çoktan seçmeli soru üret. Matematik ve fen formüllerini kesinlikle LaTeX ($ veya \\frac gibi kodlar) kullanmadan, düz okunaklı metin ve Unicode sembollerle (π, √, x², H₂O) yaz. Sadece geçerli bir JSON dizisi döndür, başka hiçbir açıklama yazma. Format: [{"topic":"Konu Adı","text":"Soru metni","options":["A) ...","B) ...","C) ...","D) ...","E) ..."],"answer":0,"explanation":"Kısa çözüm"}] (answer 0 ile 4 arası doğru şık indeksidir).`;
+
+                let success = false;
+                for (let attempt = 1; attempt <= 3 && !success; attempt++) {
+                    const controller = new AbortController();
+                    const timeoutId = setTimeout(() => controller.abort(), 25000);
+                    try {
+                        if (attempt > 1) {
+                            logStatus(`🔄 ${item.examType} - ${item.subject} tekrar deneniyor (${attempt}/3)...`);
+                            await new Promise(r => setTimeout(r, 6000));
+                        }
+                        const res = await fetch(endpoint, {
+                            method: "POST",
+                            signal: controller.signal,
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({
+                                contents: [{ parts: [{ text: prompt }] }],
+                                generationConfig: {
+                                    responseMimeType: "application/json",
+                                    thinkingConfig: { thinkingBudget: 0 }
+                                }
+                            })
+                        });
+                        clearTimeout(timeoutId);
                         const data = await res.json();
                         if (data.error) throw new Error(data.error.message);
+
                         let rawText = data.candidates[0].content.parts[0].text;
                         rawText = rawText.replace(/```json/gi, '').replace(/```/g, '').trim();
                         const parsed = JSON.parse(rawText);
@@ -218,6 +242,7 @@ window.addEventListener('load', () => {
                         logStatus(`✅ ${item.examType} - ${item.subject} tamamlandı (+${parsed.length} soru).`);
                         success = true;
                     } catch (err) {
+                        clearTimeout(timeoutId);
                         if (attempt === 3) {
                             logStatus(`⚠️ ${item.examType} - ${item.subject} 3 denemede de atlandı: ${err.message}`);
                         }
