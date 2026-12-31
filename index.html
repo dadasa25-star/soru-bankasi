@@ -21,12 +21,12 @@
     <div class="max-w-2xl mx-auto space-y-5">
         <div class="bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-xl">
             <h1 class="text-xl font-extrabold text-amber-400">🤖 Sınav Ustası — Otomatik Soru Üretici</h1>
-            <p class="text-xs text-slate-400 mt-1">İlköğretim, Ortaokul, Lise, YKS ve KPSS dersleri için günlük soru üretir ve doğrudan Firebase'e yayınlar.</p>
+            <p class="text-xs text-slate-400 mt-1">İlköğretim, Ortaokul, Lise, YKS ve KPSS dersleri için günlük soru üretir ve yayınlarken uygulamayı otomatik kilitleyip açar.</p>
 
             <div class="mt-4 space-y-3">
                 <div>
-                    <label class="text-xs font-bold text-slate-300 block mb-1">1. Groq API Anahtarınız (gsk_...)</label>
-                    <input id="api-key" type="password" placeholder="gsk_..." class="w-full p-3 rounded-xl bg-slate-950 border border-slate-700 text-xs text-emerald-400">
+                    <label class="text-xs font-bold text-slate-300 block mb-1">1. Mevcut Gemini API Anahtarınız</label>
+                    <input id="api-key" type="password" placeholder="AIzaSy..." class="w-full p-3 rounded-xl bg-slate-950 border border-slate-700 text-xs text-emerald-400">
                 </div>
 
                 <div class="grid grid-cols-2 gap-3">
@@ -83,7 +83,7 @@
             firebase.initializeApp(firebaseConfig);
             window.db = firebase.database();
 
-            const savedKey = localStorage.getItem('groq_admin_api_key');
+            const savedKey = localStorage.getItem('gemini_admin_api_key');
             if (savedKey) document.getElementById('api-key').value = savedKey;
         });
 
@@ -97,7 +97,7 @@
             { examType: "ORTAOKUL", subject: "Türkçe" },
             { examType: "ORTAOKUL", subject: "Matematik" },
             { examType: "ORTAOKUL", subject: "Fen Bilimleri" },
-            { examType: "ORTAOKUL", subject: "T.C. İnkılap Tarihi ve Atatürkçülük" },
+            { examType: "ORTAOKUL", subject: "T.C. İnkılap Tarihi" },
             { examType: "ORTAOKUL", subject: "Sosyal Bilgiler" },
             { examType: "ORTAOKUL", subject: "İngilizce" },
             { examType: "ORTAOKUL", subject: "Din Kültürü" },
@@ -137,8 +137,8 @@
 
         async function startDailyGeneration() {
             const apiKey = document.getElementById('api-key').value.trim();
-            if (!apiKey) { alert("Lütfen Groq API anahtarınızı girin!"); return; }
-            localStorage.setItem('groq_admin_api_key', apiKey);
+            if (!apiKey) { alert("Lütfen Gemini API anahtarınızı girin!"); return; }
+            localStorage.setItem('gemini_admin_api_key', apiKey);
 
             const perSub = parseInt(document.getElementById('q-count').value, 10);
             const scope = document.getElementById('exam-scope').value;
@@ -152,53 +152,34 @@
             btn.innerText = "⏳ Sorular Üretiliyor, Lütfen Bekleyin...";
 
             let baseId = Date.now();
-            const gHost = ["api", "groq", "com"].join(".");
-            const gPath = ["openai", "v1", "chat", "completions"].join("/");
-            const endpoint = "https://" + gHost + "/" + gPath;
-                        const mRes = await fetch("https://" + gHost + "/openai/v1/models", {
-                headers: { "Authorization": "Bearer " + apiKey }
-            });
-            const mData = await mRes.json();
-            const validModels = (mData.data || []).map(m => m.id).filter(id => !id.includes("whisper") && !id.includes("guard") && !id.includes("tts"));
-            const activeModel = validModels.find(id => id.includes("llama-3.1-8b")) || validModels.find(id => id.includes("llama")) || validModels[0];
-            if (!activeModel) throw new Error("Groq hesabında aktif metin modeli bulunamadı.");
-            logStatus(`🤖 Aktif Groq modeli seçildi: ${activeModel}`);
+            const host = ["generativelanguage", "googleapis", "com"].join(".");
+            const path = ["v1beta", "models", "gemini-3.5-flash-lite:generateContent"].join("/");
+            const endpoint = "https://" + host + "/" + path + "?key=" + apiKey;
 
             for (const item of activeTargets) {
                 logStatus(`⏳ ${item.examType} - ${item.subject} için ${perSub} soru üretiliyor...`);
                 const examLabel = examPrompts[item.examType] || item.examType;
-                const prompt = `${examLabel} müfredatına uygun ${item.subject} dersi için ${perSub} adet özgün çoktan seçmeli soru üret. Matematik ve fen formüllerini kesinlikle LaTeX ($ veya \\frac gibi kodlar) kullanmadan, düz okunaklı metin ve Unicode sembollerle (π, √, x², H₂O) yaz. Sadece geçerli bir JSON objesi döndür: {"questions": [{"topic":"Konu Adı","text":"Soru metni","options":["A) ...","B) ...","C) ...","D) ...","E) ..."],"answer":0,"explanation":"Kısa çözüm"}]} (answer 0 ile 4 arası doğru şık indeksidir).`;
-
+                const prompt = `${examLabel} müfredatına uygun ${item.subject} dersi için ${perSub} adet özgün çoktan seçmeli soru üret. Matematik ve fen formüllerini kesinlikle LaTeX ($ veya \\frac gibi kodlar) kullanmadan, düz okunaklı metin ve Unicode sembollerle (π, √, x², H₂O) yaz. Sadece geçerli bir JSON dizisi döndür, başka hiçbir açıklama yazma. Format: [{"topic":"Konu Adı","text":"Soru metni","options":["A) ...","B) ...","C) ...","D) ...","E) ..."],"answer":0,"explanation":"Kısa çözüm"}] (answer 0 ile 4 arası doğru şık indeksidir).`;
                 let success = false;
                 for (let attempt = 1; attempt <= 3 && !success; attempt++) {
                     try {
                         if (attempt > 1) {
                             logStatus(`🔄 ${item.examType} - ${item.subject} tekrar deneniyor (${attempt}/3)...`);
-                            await new Promise(r => setTimeout(r, 3000));
+                            await new Promise(r => setTimeout(r, 4000));
                         }
                         const res = await fetch(endpoint, {
                             method: "POST",
-                            headers: {
-                                "Content-Type": "application/json",
-                                "Authorization": "Bearer " + apiKey
-                            },
-                               body: JSON.stringify({
-                                model: activeModel,
-                                messages: [
-
-                                    { role: "system", content: "Sen Türkiye MEB ve ÖSYM müfredatına hakim uzman bir soru yazarısın. Sadece istenen JSON formatında yanıt verirsin." },
-                                    { role: "user", content: prompt }
-                                ],
-                                response_format: { type: "json_object" },
-                                temperature: 0.7
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({
+                                contents: [{ parts: [{ text: prompt }] }],
+                                generationConfig: { responseMimeType: "application/json" }
                             })
                         });
                         const data = await res.json();
                         if (data.error) throw new Error(data.error.message);
-
-                        let rawText = data.choices[0].message.content.trim();
-                        const obj = JSON.parse(rawText);
-                        const parsed = Array.isArray(obj) ? obj : (obj.questions || obj.sorular || Object.values(obj)[0]);
+                        let rawText = data.candidates[0].content.parts[0].text;
+                        rawText = rawText.replace(/```json/gi, '').replace(/```/g, '').trim();
+                        const parsed = JSON.parse(rawText);
 
                         parsed.forEach(q => {
                             baseId++;
@@ -215,7 +196,6 @@
                         });
                         logStatus(`✅ ${item.examType} - ${item.subject} tamamlandı (+${parsed.length} soru).`);
                         success = true;
-                        await new Promise(r => setTimeout(r, 1000));
                     } catch (err) {
                         if (attempt === 3) {
                             logStatus(`⚠️ ${item.examType} - ${item.subject} atlandı: ${err.message}`);
